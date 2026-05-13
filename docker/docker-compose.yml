@@ -37,11 +37,8 @@ services:
 
   web:
     build:
-      context: ../frontend/Hotel-Booking-Landing-Page--React-Frontend
-      dockerfile: Dockerfile
-      args:
-        # Change this when the UI looks "stuck" on old JS (e.g. docker compose build web --no-cache).
-        CACHEBUST: ${CACHEBUST:-1}
+      context: ../frontend
+      dockerfile: ../frontend/Dockerfile
     ports:
       - "8080:80"
     depends_on:
