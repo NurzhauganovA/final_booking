@@ -1,0 +1,51 @@
+# If db fails after a Postgres image upgrade, reset the dev volume once:
+#   sudo docker compose -f docker/docker-compose.yml down -v
+services:
+  db:
+    # Pin patch version so `postgres:16-alpine` cannot silently jump to incompatible layouts.
+    image: postgres:16.6-alpine
+    environment:
+      POSTGRES_USER: booking
+      POSTGRES_PASSWORD: booking
+      POSTGRES_DB: booking
+    ports:
+      - "5432:5432"
+    # Official images (16+) recommend a single mount at /var/lib/postgresql (not .../data).
+    volumes:
+      - booking_pg:/var/lib/postgresql
+    healthcheck:
+      test: ["CMD-SHELL", "pg_isready -U booking -d booking"]
+      interval: 5s
+      timeout: 5s
+      retries: 5
+
+  api:
+    build:
+      context: ../backend
+      dockerfile: Dockerfile
+    environment:
+      DATABASE_URL: postgresql+psycopg2://booking:booking@db:5432/booking
+      CORS_ORIGINS: "http://localhost:8080,http://127.0.0.1:8080,http://localhost:5173,http://127.0.0.1:5173"
+      JWT_SECRET: "docker-dev-jwt-secret-change-in-real-deployment-min-32-chars"
+    ports:
+      - "8000:8000"
+    depends_on:
+      db:
+        condition: service_healthy
+    command: >
+      sh -c "alembic upgrade head && python -m app.seeds.seed && uvicorn app.main:app --host 0.0.0.0 --port 8000"
+
+  web:
+    build:
+      context: ../frontend/Hotel-Booking-Landing-Page--React-Frontend
+      dockerfile: Dockerfile
+      args:
+        # Change this when the UI looks "stuck" on old JS (e.g. docker compose build web --no-cache).
+        CACHEBUST: ${CACHEBUST:-1}
+    ports:
+      - "8080:80"
+    depends_on:
+      - api
+
+volumes:
+  booking_pg:
